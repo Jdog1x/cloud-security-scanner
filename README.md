@@ -76,7 +76,7 @@ A live scan of the deployed stack:
 ```
 HIGH    Security group sg-02623665a5db83f74 (cloud-security-scanner-demo-open-ssh) allows SSH (22) from anywhere   OPEN
 MEDIUM  S3 bucket cloud-security-scanner-demo-open-839601440527 does not block public access                       REMEDIATED
-LOW     IAM user Jaden (API only) has no MFA device                                                                OPEN
+LOW     IAM user <redacted> (API only) has no MFA device                                                           OPEN
 ```
 
 Remediator log for the bucket (CloudWatch):
