@@ -1,0 +1,5 @@
+# The Lambda runtime already ships boto3, so the deployed zip has no dependencies.
+boto3==1.44.*
+moto[s3,ec2,iam,dynamodb,sns]==5.2.*
+pytest==9.2.*
+ruff==0.17.*

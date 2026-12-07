@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and test (moto, no real AWS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13" # same as the Lambda runtime
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Run tests
+        run: pytest -v
+
+  terraform:
+    name: Terraform fmt and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Format check
+        run: terraform fmt -check -recursive infra
+
+      - name: Validate main stack
+        working-directory: infra
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: Validate bootstrap
+        working-directory: infra/bootstrap
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+
+  # Ship the tested code to both Lambda functions.
+  # Auth: GitHub OIDC -> short-lived role credentials; no AWS keys stored anywhere.
+  # The role can only update these two functions. Infrastructure changes go through
+  # Terraform, not this job. Skipped until the AWS_DEPLOY_ROLE_ARN variable is set.
+  deploy:
+    name: Deploy Lambda code
+    runs-on: ubuntu-latest
+    needs: [test, terraform]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+
+    concurrency:
+      group: deploy-lambda
+      cancel-in-progress: false
+
+    permissions:
+      id-token: write
+      contents: read
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the package
+        run: |
+          cd src
+          find . -name '__pycache__' -prune -exec rm -rf {} +
+          zip -qr ../lambda.zip secscan
+          cd ..
+          unzip -l lambda.zip
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: gha-deploy-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update both functions
+        env:
+          FUNCTIONS: ${{ vars.SCANNER_FUNCTION_NAME }} ${{ vars.REMEDIATOR_FUNCTION_NAME }}
+        run: |
+          EXPECTED=$(openssl dgst -sha256 -binary lambda.zip | base64)
+          for fn in $FUNCTIONS; do
+            aws lambda update-function-code --function-name "$fn" --zip-file fileb://lambda.zip \
+              --query '{Function:FunctionName,Sha:CodeSha256}' --output table
+            aws lambda wait function-updated-v2 --function-name "$fn"
+            LIVE=$(aws lambda get-function-configuration --function-name "$fn" --query CodeSha256 --output text)
+            echo "$fn live code: $LIVE"
+            [ "$LIVE" = "$EXPECTED" ] || { echo "::error::$fn is not running the new code"; exit 1; }
+          done

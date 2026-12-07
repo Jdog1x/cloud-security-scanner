@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+alert_email = "you@example.com"
+
+# Safety switch: start with true, check the "would change" results, then set false.
+dry_run = true
+
+# scan_regions          = ["us-east-2", "us-east-1"]
+# create_demo_resources = false
