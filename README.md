@@ -59,14 +59,12 @@ The OIDC role trusts only `main` of this repo, in both of GitHub's subject forma
 - `…-demo-ignored-…`: the same misconfiguration, tagged `scanner:ignore = true`.
 - `…-demo-open-ssh`: a security group allowing SSH from `0.0.0.0/0`, attached to nothing.
 
-A live scan of the deployed stack:
+A live scan of the deployed stack (summary trimmed to the demo resources):
 
 ```json
 {
   "scan_id": "scan-20261207T233406Z-2b76c8",
   "dry_run": false,
-  "total": 3,
-  "by_severity": { "HIGH": 1, "MEDIUM": 1, "LOW": 1 },
   "suppressed": ["cloud-security-scanner-demo-ignored-839601440527"],
   "autofix_queued": 1,
   "errors": []
@@ -76,7 +74,6 @@ A live scan of the deployed stack:
 ```
 HIGH    Security group sg-02623665a5db83f74 (cloud-security-scanner-demo-open-ssh) allows SSH (22) from anywhere   OPEN
 MEDIUM  S3 bucket cloud-security-scanner-demo-open-839601440527 does not block public access                       REMEDIATED
-LOW     IAM user <redacted> (API only) has no MFA device                                                           OPEN
 ```
 
 Remediator log for the bucket (CloudWatch):
